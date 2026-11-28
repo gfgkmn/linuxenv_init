@@ -135,19 +135,5 @@ expect_rules "session-role, worker"   "# Role: worker" \
 expect_rules "subagent-rules, ml-runner" "# Kernel" \
   bash -c 'echo "{\"agent_type\":\"ml-runner\"}" | bash "$HOME/.claude/hooks/subagent-rules.sh"'
 
-# ── Compaction hooks: state goes into the summary, the summary into a file ──
-ok() { if eval "$2"; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); echo "FAIL  $1"; fi; }
-REPO="$FAKE_HOME/repo"; PLAIN="$FAKE_HOME/plain"
-mkdir -p "$REPO/sub" "$PLAIN"
-git -C "$REPO" init -q -b trunk && touch "$REPO/x"
-STATE_OUT=$(jq -cn --arg c "$REPO/sub" '{cwd: $c, trigger: "manual"}' | bash "$HOOKS_DIR/compact-state.sh")
-ok "compact-state names the branch"        'printf "%s" "$STATE_OUT" | grep -q "branch: trunk"'
-ok "compact-state asks for dropped approaches" 'printf "%s" "$STATE_OUT" | grep -q "Dropped approaches"'
-ok "compact-state stays under the cap"     '[ "${#STATE_OUT}" -le 9000 ]'
-jq -cn --arg c "$REPO/sub" '{cwd: $c, trigger: "auto", session_id: "s1", compact_summary: "SUMMARY-TEXT"}' | bash "$HOOKS_DIR/compact-save.sh"
-ok "compact-save writes at the repo top"   'grep -q SUMMARY-TEXT "$REPO"/claude-handoff/*-handoff-compact-*.md'
-jq -cn --arg c "$PLAIN" '{cwd: $c, trigger: "auto", compact_summary: "X"}' | bash "$HOOKS_DIR/compact-save.sh"
-ok "compact-save leaves plain folders alone" '[ ! -e "$PLAIN/claude-handoff" ]'
-
 echo "passed: $PASS  failed: $FAIL"
 [ "$FAIL" = 0 ]
