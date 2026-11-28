@@ -29,6 +29,7 @@ When the pane shows `In [N]:`, `(Pdb)`, `ipdb>` or `>>>`, and gfgkmn has asked y
 - `skill-gate.sh` asks gfgkmn before a plugin or skill is installed, or a new skill is written.
 - `session-role.sh` adds the rule file for this session's role when the session starts.
 - `cc-bridge-hook.sh` tells gfgkmn's Emacs when you stop.
+- `compact-state.sh` adds the machine's state and extra sections to a compaction summary; `compact-save.sh` keeps the summary in `claude-handoff/`, where `/handoff load` finds it.
 
 The tmux and screenshot hooks only object or stay silent. They approve nothing; the normal permission flow decides. No hook checks the form of a reply.
 
