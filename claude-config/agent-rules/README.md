@@ -10,6 +10,7 @@ This file is for whoever changes the rules. No agent loads it by default.
 | `craft/thinking.md`, `craft/doing.md` | every main session; subagents where listed | how to think and how to execute, with no role in it |
 | `solo.md` | a session that works directly with gfgkmn | sharing the work, questions, reporting, git |
 | `team/<role>.md` | a session or subagent that holds that role in a team | only what the role adds or forbids |
+| `jobs/<job>.md` | a long-running session started for one standing job (`scripts/<job>.sh` sets `AGENT_ROLE`) | what it watches, how it works, and the actions gfgkmn approved for it in advance |
 | `harness/<tool>.md` | sessions in that tool | what only that tool allows or needs |
 | `models/<family>.md` | sessions on that model family | tendencies of that family, each with its source |
 | `roster.md` | the lead of a team | what gfgkmn has tested about each model |

@@ -14,3 +14,4 @@ solo        solo.md
 lead        solo.md team/lead.md
 thinker     team/thinker.md
 worker      team/worker.md
+emacs-maintainer  solo.md jobs/emacs-maintainer.md

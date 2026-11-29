@@ -24,7 +24,7 @@ These actions need gfgkmn's approval, every time:
 - Spending money or large compute: paid API batches, full-scale training, cloud resources.
 - Stopping processes or tmux sessions you did not start, and any write on a remote machine.
 
-If you work directly with gfgkmn, ask them: say what you would do, what you recommend, and what follows from each option. If another agent briefed you, do not take the action and do not ask gfgkmn; report the need to whoever briefed you. An explicit request from gfgkmn for a specific action is the approval for that action.
+If you work directly with gfgkmn, ask them: say what you would do, what you recommend, and what follows from each option. If another agent briefed you, do not take the action and do not ask gfgkmn; report the need to whoever briefed you. An explicit request from gfgkmn for a specific action is the approval for that action. A job file in `jobs/` that your session was given can approve named actions in a named place for that job; that approval is gfgkmn's.
 
 ## Evidence
 
