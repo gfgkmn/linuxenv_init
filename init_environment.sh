@@ -203,8 +203,16 @@ if [[ ! -d ~/Applications/mailtemplete ]]; then
 fi
 
 
-git config --global user.email "gfgkmn@gmail.com"
-git config --global user.name "yuhe"
+# Git: ~/.gitconfig and ~/.gitignore_global are links to this repo.  The
+# [user] part is per machine in ~/.gitconfig.local (this repo is public).
+for f in .gitconfig .gitignore_global; do
+	if [[ -e ~/$f && ! -L ~/$f ]]; then mv ~/$f ~/$f.before-link; fi
+	ln -sfn "$PWD/$f" ~/$f
+done
+if [[ ! -f ~/.gitconfig.local ]]; then
+	git config --file ~/.gitconfig.local user.name "yuhe"
+	echo "Set your email: git config --file ~/.gitconfig.local user.email <address>"
+fi
 
 if ! command -v atuin &>/dev/null; then
 	echo "Atuin not found. Installing..."

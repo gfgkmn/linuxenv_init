@@ -1,0 +1,12 @@
+*~
+.DS_Store
+*.pkl
+*.pyc
+*.pkl.gz
+.env
+.tern-project
+.claude/
+claude-handoff/
+.yas-compiled-snippets.el
+
+**/.claude/settings.local.json

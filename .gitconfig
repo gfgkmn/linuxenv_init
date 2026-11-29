@@ -1,0 +1,36 @@
+[core]
+	excludesfile = ~/.gitignore_global
+	autocrlf = input
+	quotepath = false
+	editor = /Applications/MacVim.app/Contents/MacOS/Vim
+[push]
+	default = simple
+[color]
+	ui = auto
+[pager]
+	diff = "/Applications/MacVim.app/Contents/MacOS/Vim -c '%sm/\\e.\\{-}m//g' -c 'set ft=diff' -"
+[http "http://github.com"]
+	proxy = https://127.0.0.1:6152
+[https "https://github.com"]
+	proxy = https://127.0.0.1:6152
+[alias]
+	wdiff = diff --word-diff=color
+    dft = difftool
+    prettyuse = log --pretty=format:"%h%x09%an%x09%ad%x09%s"
+    lg = log --date=short --graph --abbrev-commit --decorate --format=format:'%C(bold blue)%h%C(reset) - %C(bold green)(%ad)%C(reset) %C(white)%s%C(reset) %C(dim white)- %an%C(reset)%C(bold yellow)%d%C(reset)' --all
+[filter "lfs"]
+	process = git-lfs filter-process
+	required = true
+	clean = git-lfs clean -- %f
+	smudge = git-lfs smudge -- %f
+[diff]
+    tool = difftastic
+[difftool]
+    prompt = false
+[difftool "difftastic"]
+    cmd = difft "$LOCAL" "$REMOTE"
+[pager]
+    difftool = true
+# Per machine, untracked: [user] name and email (this repo is public).
+[include]
+	path = ~/.gitconfig.local
