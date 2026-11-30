@@ -226,8 +226,39 @@ fi
 # Splitter unavailable: fall back to checking the command as one piece.
 [ -n "$SEGMENTS" ] || SEGMENTS="$COMMAND_TRIMMED"
 
+# ── Rule: an agent does not move what gfgkmn sees in tmux ──
+# `tmux new-window' and `split-window' without -d make the new window or
+# pane the active one, and gfgkmn's typing then goes into it: on
+# 2026-11-30 at 23:41 it went into a plain zsh another agent had opened.
+# select-window, select-pane and switch-client move the view on purpose.
+# Allowed: these inside one tmux call that also makes the session
+# (new-session), and select-* aimed at a claude-running-* session, the
+# agents' own runner sessions.
+check_tmux_focus() {
+  local seg="$1"
+  case "$seg" in tmux\ *|*/tmux\ *) ;; *) return 0 ;; esac
+  # The tmux sub-commands of this call, split at `\;' or `';''.
+  local subs
+  subs=$(printf '%s' "${seg#*tmux }" | sed -E "s/[[:space:]]+(\\\\;|';'|\";\")[[:space:]]+/\n/g")
+  printf '%s\n' "$subs" | grep -qE '^[[:space:]]*(new-session|new)([[:space:]]|$)' && return 0
+  local sub verb
+  while IFS= read -r sub; do
+    verb=$(printf '%s' "$sub" | awk '{print $1}')
+    case "$verb" in
+      new-window|neww|split-window|splitw)
+        if ! printf ' %s ' "$sub" | grep -qE '[[:space:]]-[a-zA-Z]*d[a-zA-Z]*[[:space:]]'; then
+          deny "tmux $verb without -d makes the new window or pane the active one, and gfgkmn's typing goes into it. Add -d (e.g. tmux $verb -d …) so the window gfgkmn is looking at stays in front."
+        fi ;;
+      select-window|selectw|select-pane|selectp|switch-client|switchc)
+        if ! printf ' %s ' "$sub" | grep -qE '[[:space:]]-t[[:space:]]*['\''"]?=?claude-running-'; then
+          deny "tmux $verb changes which window gfgkmn sees. Agents leave gfgkmn's view alone; to act on a window, target it with -t instead of selecting it (runner sessions claude-running-* are allowed)."
+        fi ;;
+    esac
+  done <<< "$subs"
+}
+
 while IFS= read -r SEG; do
-  [ -n "$SEG" ] && check_segment "$SEG"
+  [ -n "$SEG" ] && check_tmux_focus "$SEG" && check_segment "$SEG"
 done <<< "$SEGMENTS"
 
 # ── Default: no objection ──

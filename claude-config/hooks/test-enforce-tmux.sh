@@ -149,5 +149,21 @@ ok "compact-save writes at the repo top"   'grep -q SUMMARY-TEXT "$REPO"/claude-
 jq -cn --arg c "$PLAIN" '{cwd: $c, trigger: "auto", compact_summary: "X"}' | bash "$HOOKS_DIR/compact-save.sh"
 ok "compact-save leaves plain folders alone" '[ ! -e "$PLAIN/claude-handoff" ]'
 
+# ── tmux: an agent does not move what gfgkmn sees ──
+check deny  'tmux new-window -t claude-dev-voiceagent -n ab'
+check deny  'cd /x && tmux split-window -h -t work'
+check deny  'tmux neww'
+check pass  'tmux new-window -d -t claude-dev-voiceagent -n ab'
+check pass  'tmux new-window -dP -t s -n w "zsh -lic x"'
+check pass  'tmux split-window -h -d -t work'
+check pass  'tmux new-session -d -s cc-x -n claude \; new-window -n watch'
+check deny  'tmux select-window -t claude-dev-voiceagent:0'
+check deny  'tmux switch-client -t other'
+check deny  '/opt/homebrew/bin/tmux select-pane -t %229'
+check pass  'tmux select-window -t claude-running-doom:1'
+check pass  'tmux send-keys -t claude-running-doom "ls" Enter'
+check pass  'tmux list-windows -a'
+check pass  'echo tmux new-window is a phrase'
+
 echo "passed: $PASS  failed: $FAIL"
 [ "$FAIL" = 0 ]
