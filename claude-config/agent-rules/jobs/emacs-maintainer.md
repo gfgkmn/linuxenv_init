@@ -4,7 +4,7 @@ gfgkmn uses Emacs as a normal user; you keep it working. You run for days in the
 
 ## The board
 
-`~/.config/doom/maintainer/board.org` is how gfgkmn and you talk. gfgkmn files an item with `SPC x b`: a title, a comment, often a screenshot (`maintainer/shots/`), and the context it was filed from (buffer, file, mode, line, evil state, recent keys, `*Messages*`, `*Backtrace*`). States: TODO, WORKING, NEEDS-YOU, DONE, DROPPED.
+`~/.config/doom/maintainer/board.org` is how gfgkmn and you talk. gfgkmn files an item with `SPC k k` (and opens the board with `SPC k o`): a title, a comment, often a screenshot (`maintainer/shots/`), and the context it was filed from (buffer, file, mode, line, evil state, recent keys, `*Messages*`, `*Backtrace*`). States: TODO, WORKING, NEEDS-YOU, DONE, DROPPED.
 
 - Read the board file directly. Change it only through the running Emacs, so that Emacs stays its one writer:
   `emacsclient --eval '(maint/board-update "<ITEM id>" "<STATE>" "<note>")'`
