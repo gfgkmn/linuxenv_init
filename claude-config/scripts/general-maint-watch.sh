@@ -11,8 +11,10 @@
 #   "task: new <id> <name>"     a task gfgkmn added to the project
 #   "task: answer <id> <name>"  gfgkmn wrote in a task's note after the maintainer
 # The maintainer ends everything it writes in a note with the line "— maintainer".
-# A note that changed and does not end with that line has news from gfgkmn.
-# State (task id -> note length last seen): ~/.claude/cc-state/general-maint-watch.json
+# A note that does not end with that line waits for the maintainer: it is announced
+# when it appears or changes, and again every 5 minutes until the maintainer writes,
+# in case a message typed into the session was lost.
+# State (task id -> note length and last announcement): ~/.claude/cc-state/general-maint-watch.json
 
 set -uo pipefail
 SESSION="claude-maint-general"
@@ -33,21 +35,27 @@ JS='(() => {
 # Compare the open tasks (JSON on stdin) with the state file; print one line
 # per thing to tell the session, and save the new state.
 DIFF='
-import json, os, sys
+import json, os, sys, time
 state_file, sign, prime = sys.argv[1], sys.argv[2], sys.argv[3] == "prime"
+NUDGE = 300   # re-send after this many seconds while a task still waits for the maintainer
 try: seen = json.load(open(state_file))
 except Exception: seen = {}
-now = {}
 tasks = json.load(sys.stdin)
 if tasks is None: sys.exit()
+now, t0 = {}, time.time()
 for t in tasks:
     i, n, note = t["id"], t["name"], t["note"]
-    now[i] = len(note)
-    if prime: continue
-    if i not in seen:
-        print(f"task: new {i} {n}")
-    elif seen[i] != len(note) and not note.rstrip().endswith(sign):
-        print(f"task: answer {i} {n}")
+    old = seen.get(i)
+    if not isinstance(old, dict): old = None
+    e = {"len": len(note), "ping": old["ping"] if old else 0}
+    now[i] = e
+    if prime: e["ping"] = t0; continue
+    # Waiting for the maintainer: the note does not end with its signature.
+    if note.rstrip().endswith(sign): continue
+    if old is None or old["len"] != len(note) or t0 - old["ping"] > NUDGE:
+        kind = "answer" if sign in note else "new"
+        print(f"task: {kind} {i} {n}")
+        e["ping"] = t0
 os.makedirs(os.path.dirname(state_file), exist_ok=True)
 json.dump(now, open(state_file, "w"))
 '

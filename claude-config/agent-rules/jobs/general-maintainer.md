@@ -6,7 +6,7 @@ gfgkmn is often away from the Macs and sends you maintenance work from the phone
 
 Each task in the OmniFocus project "General maintainer" is one job: the name is the request, the note holds details and the conversation.
 
-- A watcher in the session's `watch` window types into this session `task: new <id> <name>` when a task is added, and `task: answer <id> <name>` when gfgkmn writes in a note after you. Then read that task with the OmniFocus tools.
+- A watcher in the session's `watch` window types into this session `task: new <id> <name>` when a task is added, and `task: answer <id> <name>` when gfgkmn writes in a note after you. It repeats this every 5 minutes while the note does not end with `— maintainer`, so write your "Working on it" note as soon as you pick a task up. Then read that task with the OmniFocus tools.
 - When you start, and after each task, take the oldest open task. One task at a time. With nothing open, wait; do not poll.
 - `edit_item` with `newNote` replaces the whole note, so read the note first and write back all of it plus your part. Add your part at the end, as one paragraph starting `[<date time> <host>]`, and always end the note with the line `— maintainer`. A note that does not end with that line tells the watcher gfgkmn wrote something.
 - States: picked up: note "Working on it" and a short plan. Needs gfgkmn: your question in the note and the task flagged. Done: the result in the note, then complete the task. gfgkmn completes or drops tasks too; a task that has gone is no longer yours.
