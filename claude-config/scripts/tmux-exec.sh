@@ -93,7 +93,14 @@ COMMAND="$*"
 TIMEOUT="${EXPLICIT_TIMEOUT:-${TMUX_EXEC_TIMEOUT:-1800}}"
 BUSY_GRACE="${TMUX_EXEC_BUSY_GRACE:-30}"
 
-if ! tmux has-session -t "$SESSION" 2>/dev/null; then
+# Exactly this session: a bare name also matches a session it is the start
+# of. A target that already names a window or pane is used as given.
+case "$SESSION" in
+  *:*|%*) TARGET="$SESSION" ;;
+  *)      TARGET="=$SESSION:" ;;
+esac
+
+if ! tmux has-session -t "$TARGET" 2>/dev/null; then
     echo "tmux-exec: no such tmux session: $SESSION" >&2
     echo "tmux-exec: create it first, e.g. tmux new-session -d -s $SESSION" >&2
     exit 126
@@ -111,12 +118,12 @@ BUSY_WITH=""
 pane_busy() {
     local cmd pane_pid kids
     BUSY_WITH=""
-    cmd="$(tmux display-message -p -t "$SESSION" '#{pane_current_command}' 2>/dev/null || true)"
+    cmd="$(tmux display-message -p -t "$TARGET" '#{pane_current_command}' 2>/dev/null || true)"
     case "$cmd" in
         zsh|bash|sh|fish|dash|ksh|tcsh|csh|"") ;;
         *) BUSY_WITH="$cmd"; return 0 ;;
     esac
-    pane_pid="$(tmux display-message -p -t "$SESSION" '#{pane_pid}' 2>/dev/null || true)"
+    pane_pid="$(tmux display-message -p -t "$TARGET" '#{pane_pid}' 2>/dev/null || true)"
     [ -n "$pane_pid" ] || return 1
     kids="$(pgrep -P "$pane_pid" 2>/dev/null | head -1 || true)"
     [ -n "$kids" ] || return 1
@@ -153,7 +160,7 @@ QUOTED_CWD="$(printf '%q' "$RESOLVED_CWD")"
 PAYLOAD="cd $QUOTED_CWD && { $COMMAND; }"
 
 # Send command with completion signal
-tmux send-keys -t "$SESSION" "$PAYLOAD; tmux wait-for -S $SIGNAL" Enter
+tmux send-keys -t "$TARGET" "$PAYLOAD; tmux wait-for -S $SIGNAL" Enter
 
 # Block until the command signals completion -- but BOUNDED.  `tmux
 # wait-for' has no timeout of its own, and there is no portable bare
@@ -185,9 +192,9 @@ if [ "$TIMED_OUT" = 1 ]; then
         echo "tmux-exec: $SIGNAL. Check the pane: the command text may be sitting in some" >&2
         echo "tmux-exec: program's stdin." >&2
     fi
-    tmux capture-pane -t "$SESSION" -p -S -50
+    tmux capture-pane -t "$TARGET" -p -S -50
     exit 124
 fi
 
 # Capture pane output (last 50 lines for context)
-tmux capture-pane -t "$SESSION" -p -S -50
+tmux capture-pane -t "$TARGET" -p -S -50

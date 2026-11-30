@@ -7,7 +7,8 @@
 #   --once   check once
 #   --prime  record the open tasks as seen, without waking the session
 #
-# It types into tmux session claude-maint-general:
+# It types into the agent's pane of tmux session claude-maint-general (window
+# "claude" first), through tmux-send-agent.sh, which refuses a shell and checks arrival:
 #   "task: new <id> <name>"     a task gfgkmn added to the project
 #   "task: answer <id> <name>"  gfgkmn wrote in a task's note after the maintainer
 # The maintainer ends everything it writes in a note with the line "— maintainer".
@@ -75,7 +76,9 @@ check() {   # check [prime]
   local tasks; tasks="$(look)" || { echo "$(date '+%F %T') OmniFocus did not answer"; return; }
   python -c "$DIFF" "$STATE" "$SIGN" "${1:-}" <<<"$tasks" | while IFS= read -r msg; do
     echo "$(date '+%F %T') $msg"
-    "$TMUX_BIN" send-keys -t "$SESSION:claude" -l "$msg" && "$TMUX_BIN" send-keys -t "$SESSION:claude" Enter
+    # Only into the pane the agent runs in, checked after: tmux-send-agent.sh.
+    "$(dirname "$0")/tmux-send-agent.sh" "$SESSION" "$msg" \
+      || echo "$(date '+%F %T') the line above did not reach the agent (exit $?)"
     sleep 1
   done
 }
