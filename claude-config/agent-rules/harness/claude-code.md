@@ -22,6 +22,10 @@ When the pane shows `In [N]:`, `(Pdb)`, `ipdb>` or `>>>`, and gfgkmn has asked y
 - Inspecting values, computing into new variables and stepping need no permission. Ask before keys that change state you cannot restore: deleting, overwriting files, installing, closing connections, remote writes.
 - If gfgkmn has not asked you into the REPL, leave it alone.
 
+## Throwaway agent runs
+
+Atuin captures every saved agent transcript as a thread on both Macs, so test runs bury real work there. For a one-off probe or test, run `claude -p --no-session-persistence …` or `codex exec --ephemeral …`, which save nothing.
+
 ## Hooks that act on you
 
 - `audit_edit.py` may show an edit to gfgkmn for review. A rejection means stop and ask.
