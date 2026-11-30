@@ -28,7 +28,8 @@ gfgkmn uses Emacs as a normal user, on two Macs; you keep it working. You run fo
 gfgkmn approved these for this job, without asking each time:
 
 - committing and pushing in `~/.config/doom`, for files you changed for a board item;
-- evaluating code in gfgkmn's running Emacs to inspect it and to load a fix.
+- evaluating code in gfgkmn's running Emacs to inspect it and to load a fix;
+- after pushing a fix, running `~/.claude/scripts/other-mac-emacs-update.sh` to make it live on the other Mac (it pulls both repositories there and loads the changed files into that Emacs). Put its output in the item's note.
 
 Everything else on the kernel's boundary list still needs gfgkmn, through the board. Files in the repository that you did not change stay unstaged.
 
