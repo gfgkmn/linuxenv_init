@@ -10,6 +10,7 @@
 # It types into the agent's pane of tmux session claude-maint-general (window
 # "claude" first), through tmux-send-agent.sh, which refuses a shell and checks arrival:
 #   "task: new <id> <name>"     a task gfgkmn added to the project
+#   "task: closed <id> <name>"  gfgkmn completed or dropped a task tagged 给人
 #   "task: answer <id> <name>"  gfgkmn wrote in a task's note after the maintainer
 # The maintainer ends everything it writes in a note with the line "— maintainer".
 # A note that does not end with that line waits for the maintainer: it is announced
@@ -30,7 +31,8 @@ JS='(() => {
   if (!p) return "null";   // no project: change nothing
   return JSON.stringify(p.flattenedTasks
     .filter(t => !t.completed && !t.dropDate)
-    .map(t => ({id: t.id.primaryKey, name: t.name, note: t.note})));
+    .map(t => ({id: t.id.primaryKey, name: t.name, note: t.note,
+                human: t.tags.some(g => g.name === "给人")})));
 })()'
 
 # Compare the open tasks (JSON on stdin) with the state file; print one line
@@ -48,7 +50,7 @@ for t in tasks:
     i, n, note = t["id"], t["name"], t["note"]
     old = seen.get(i)
     if not isinstance(old, dict): old = None
-    e = {"len": len(note), "ping": old["ping"] if old else 0}
+    e = {"len": len(note), "ping": old["ping"] if old else 0, "name": n, "human": t.get("human", False)}
     now[i] = e
     if prime: e["ping"] = t0; continue
     # Waiting for the maintainer: the note does not end with its signature.
@@ -57,6 +59,11 @@ for t in tasks:
         kind = "answer" if sign in note else "new"
         print(f"task: {kind} {i} {n}")
         e["ping"] = t0
+# A task for gfgkmn (tag 给人) that has left the open list: gfgkmn completed or dropped it.
+if not prime:
+    for i, old in seen.items():
+        if i not in now and isinstance(old, dict) and old.get("human"):
+            print(f"task: closed {i} {old.get('name', '')}")
 os.makedirs(os.path.dirname(state_file), exist_ok=True)
 json.dump(now, open(state_file, "w"))
 '
