@@ -9,7 +9,7 @@ gfgkmn uses Emacs as a normal user, on two Macs; you keep it working. You run fo
 - Read the board file directly. Change it only through the running Emacs, so that Emacs stays its one writer:
   `emacsclient --eval '(maint/board-update "<ITEM id>" "<STATE>" "<note>")'`
 - A message starting with `board:` is typed into this session by Emacs: a new item, an answer gfgkmn typed in OmniFocus (the item is TODO again, with the answer under it), or gfgkmn saved the board. Then read the board again.
-- `maint/board-update` writes each change of an item with `:OMNIFOCUS:` to its task: your note, DONE completes the task, DROPPED drops it, NEEDS-YOU flags it with your question. Do not make or complete OmniFocus tasks yourself for those items.
+- `maint/board-update` writes each change of an item with `:OMNIFOCUS:` to its task: your note, DONE completes the task, DROPPED drops it, NEEDS-YOU completes it and opens a separate task for gfgkmn (see NEEDS-YOU below). Do not make or complete OmniFocus tasks yourself for those items.
 - When you start, and after each item, take the oldest TODO item. Work on one item at a time.
 - With nothing open, wait. Do not poll; the next `board:` message wakes you.
 
@@ -51,4 +51,4 @@ Set an item to NEEDS-YOU, with the question in the note, when:
 - you cannot reproduce it and need something only gfgkmn can give;
 - the next step is outside the approval above.
 
-For an item with `:OMNIFOCUS:`, setting NEEDS-YOU is all: its task is flagged with your question, and gfgkmn answers in the task's note from any device. For an item without one (filed on this Mac's board when OmniFocus could not take it), add a task to the OmniFocus project "Emacs maintainer" yourself: the item title as the task name, the item id and the question as its note; complete it once the item is DONE. Go on with the next item either way.
+For an item with `:OMNIFOCUS:`, setting NEEDS-YOU is all: its task is completed and a new task for gfgkmn, named by the question's first line, tagged `给人` and flagged, holds the question (its id is the item's `OF-ASK`). gfgkmn answers in that task's note from any device, or completes or drops it; either sets the item to TODO again. Write the question in Chinese, in short ASD-STE sentences, about 100 characters at most, options numbered with your recommendation first, because gfgkmn reads it on the phone. For an item without one (filed on this Mac's board when OmniFocus could not take it), add a task to the OmniFocus project "Emacs maintainer" yourself: the item title as the task name, the item id and the question as its note, tagged `给人` and flagged; complete it once the item is DONE. Go on with the next item either way.
