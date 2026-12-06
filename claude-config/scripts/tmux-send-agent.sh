@@ -17,6 +17,7 @@
 #   3  NOT SENT: no pane of <session> runs an agent; nothing was typed
 #   4  NOT DELIVERED: still in the prompt box after one more Enter
 #   5  NOT CONFIRMED: the pane could not be read afterwards
+#   6  NOT SENT: (TMUX_SEND_REFUSE_DRAFT=1) the prompt box holds unsent text
 #   1  tmux failed
 #
 # The Claude Code bridge does the same in Emacs
@@ -52,6 +53,15 @@ PANE="$(agent_pane)"
 if [ -z "$PANE" ]; then
   echo "NOT SENT: no window of tmux session $SESSION runs an agent; nothing was typed" >&2
   exit 3
+fi
+
+# Opt-in (TMUX_SEND_REFUSE_DRAFT=1, used by zulip-agent.py): if the prompt box
+# already holds text, gfgkmn is typing or left a draft; typing after it would
+# send both as one prompt. Refuse instead.
+if [ "${TMUX_SEND_REFUSE_DRAFT:-0}" = 1 ] &&
+   box_text "$PANE" | sed 's/^[[:space:]]*❯//' | /usr/bin/grep -q '[^[:space:]]'; then
+  echo "NOT SENT: the prompt box of $SESSION ($PANE) holds unsent text; nothing was typed" >&2
+  exit 6
 fi
 
 LINE="$(printf '%s' "$TEXT" | tr '\r\n' '  ')"
