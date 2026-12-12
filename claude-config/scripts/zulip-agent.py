@@ -48,7 +48,7 @@ OWNER_ID = 8  # gfgkmn, the organization owner
 SYSTEM_BOTS = ("notification-bot@", "welcome-bot@", "reminder-bot@", "nagios-receive-bot@")
 CHANNELS = {"general-maintainer": "general-maintainer", "ccbridge-developer": "cc-bridge-developer",
             "chronovigil-developer": "chronovigil-developer", "voiceagent-developer": "voiceagent-developer",
-            "miniassistant": "miniassistant"}
+            "miniassistant": "miniassistant", "macproassistent": "macproassistent"}
 ALL_CHANNELS = list(CHANNELS.values()) + ["company"]
 OWNER = "@**Jeremy Zhao**"  # notifies gfgkmn's phone
 OWNER_SILENT = "@_**Jeremy Zhao**"  # names him without a notification or a Mentions entry
