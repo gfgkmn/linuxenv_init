@@ -63,7 +63,8 @@ for t in tasks:
 if not prime:
     for i, old in seen.items():
         if i not in now and isinstance(old, dict) and old.get("human"):
-            print(f"task: closed {i} {old.get('name', '')}")
+            name = old.get("name", "")
+            print(f"task: closed {i} {name}")
 os.makedirs(os.path.dirname(state_file), exist_ok=True)
 json.dump(now, open(state_file, "w"))
 '
