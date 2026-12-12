@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# doc: one entry point for local command docs (stage 1: tldr + man).
+#   doc CMD             tldr page (our custom page or patch first), else man, else CMD --help
+#   doc -m CMD          man page
+#   doc -s WORD...      full-text search, every WORD must match in the same page (regex ok, case-insensitive)
+#   doc -l              list our own pages
+# Sources: tealdeer cache, linuxenv_init/docs/tldr, linuxenv_init/docs/man.
+set -uo pipefail
+here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+cache="$(tldr --show-paths 2>/dev/null | /usr/bin/sed -nE 's/^Pages dir: +//p' | /usr/bin/sed -E 's/ \(.*\)$//; s#/$##')"
+roots=("$here/tldr" "$here/man")
+[ -n "$cache" ] && [ -d "$cache" ] && roots+=("$cache/pages.en")
+
+usage() { sed -n '2,7s/^# \{0,1\}//p' "$0"; }
+
+case "${1:-}" in
+  ""|-h|--help) usage ;;
+  -l) ls "$here/tldr" | sed -E 's/\.(page|patch)\.md$//' | sort -u | column ;;
+  -m) shift; man "$@" ;;
+  -s)
+    shift; [ $# -gt 0 ] || { usage; exit 2; }
+    files=("${roots[@]}")
+    for w in "$@"; do
+      next=(); while IFS= read -r f; do next+=("$f"); done < <(rg -l -i -e "$w" "${files[@]}" 2>/dev/null)
+      files=("${next[@]+"${next[@]}"}")
+      [ ${#files[@]} -gt 0 ] || { echo "no match"; exit 1; }
+    done
+    pat=$(IFS='|'; echo "$*")
+    rg -n -i --with-filename --color=auto -e "$pat" "${files[@]}" \
+      | sed "s#^$here/##; s#^${cache:-/nonexistent}/pages.en/##" ;;
+  *)
+    if tldr "$1" 2>/dev/null; then
+      man -w "$1" >/dev/null 2>&1 && echo "  (more: man $1)"
+    elif man -w "$1" >/dev/null 2>&1; then man "$1"
+    elif type "$1" >/dev/null 2>&1; then "$1" --help 2>&1 | head -60
+    else echo "doc: nothing for $1"; exit 1; fi ;;
+esac
