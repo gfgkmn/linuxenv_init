@@ -301,6 +301,39 @@ def ask(c, channel, topic, question, options):
     print(f"asked {r['id']}")
 
 
+def dropbox_link(rel):
+    """A Dropbox shared link for ~/Dropbox/REL (opens in the phone's Dropbox app), or None.
+    Uses the refresh token saved by dropbox-auth.py in ~/.config/dropbox-agent/token.json."""
+    try:
+        t = json.load(open(os.path.expanduser("~/.config/dropbox-agent/token.json")))
+    except OSError:
+        return None
+
+    def post(url, data, headers=None):
+        req = urllib.request.Request(url, data=data, headers=headers or {})
+        return json.load(urllib.request.urlopen(req, timeout=15))
+    try:
+        tok = post("https://api.dropboxapi.com/oauth2/token", urllib.parse.urlencode(
+            {"grant_type": "refresh_token", "refresh_token": t["refresh_token"],
+             "client_id": t["app_key"], "client_secret": t["app_secret"]}).encode())["access_token"]
+        h = {"Authorization": f"Bearer {tok}", "Content-Type": "application/json"}
+        arg = json.dumps({"path": "/" + rel}).encode()
+        for _ in range(4):  # a report written just now may still be uploading
+            try:
+                return post("https://api.dropboxapi.com/2/sharing/create_shared_link_with_settings", arg, h)["url"]
+            except urllib.error.HTTPError as e:
+                err = json.loads(e.read() or b"{}").get("error", {})
+                if err.get(".tag") == "shared_link_already_exists":
+                    return post("https://api.dropboxapi.com/2/sharing/list_shared_links",
+                                json.dumps({"path": "/" + rel, "direct_only": True}).encode(), h)["links"][0]["url"]
+                if "not_found" not in json.dumps(err):
+                    raise
+            time.sleep(5)
+    except Exception as e:  # the web and Emacs links still go out
+        print(f"note: no Dropbox shared link ({type(e).__name__})", file=sys.stderr)
+    return None
+
+
 def review(c, channel, topic, result, look, action, path=None):
     text = (f"{OWNER} 👀 验收｜{one_line(result, 'result')}\n"
             f"看：{one_line(look, 'what to look at')}\n"
@@ -311,6 +344,12 @@ def review(c, channel, topic, result, look, action, path=None):
         d, f = os.path.split(full[len(box):])
         text += (f"\nDropbox：[{f}](https://www.dropbox.com/home/{urllib.parse.quote(d)}"
                  f"?preview={urllib.parse.quote(f)})")
+        # Mac: dmit's Caddy redirects /open/emacs to org-protocol://emacs-buffer (Zulip links only http/https)
+        text += (f" · [Emacs 打开]({c.site}/open/emacs?file="
+                 f"{urllib.parse.quote('~/Dropbox/' + full[len(box):], safe='')})")
+        shared = dropbox_link(full[len(box):])
+        if shared:  # phone: a shared link opens in the Dropbox app; anyone with it can read the file
+            text += f" · [App 打开]({shared})"
     r = c.call("POST", "messages", {"type": "stream", "to": channel, "topic": topic, "content": text})
     if path:
         body = open(os.path.expanduser(path), encoding="utf-8").read()
