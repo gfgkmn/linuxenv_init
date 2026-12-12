@@ -14,7 +14,10 @@ solo        solo.md
 lead        solo.md team/lead.md
 thinker     team/thinker.md
 worker      team/worker.md
-emacs-maintainer  solo.md jobs/zulip-board.md jobs/emacs-maintainer.md
+ccbridge-developer  solo.md jobs/zulip-board.md jobs/ccbridge-developer.md
 general-maintainer  solo.md jobs/zulip-board.md jobs/general-maintainer.md
 chronovigil-developer  solo.md jobs/zulip-board.md jobs/chronovigil-developer.md
-voiceagent-creator  solo.md jobs/zulip-board.md jobs/voiceagent-creator.md
+voiceagent-developer  solo.md jobs/zulip-board.md jobs/voiceagent-developer.md
+# Old role names (before 2026-12-11), for sessions started with them.
+emacs-maintainer  solo.md jobs/zulip-board.md jobs/ccbridge-developer.md
+voiceagent-creator  solo.md jobs/zulip-board.md jobs/voiceagent-developer.md

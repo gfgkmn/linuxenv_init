@@ -14,7 +14,7 @@
 # three need `doom sync' or a restart, which is reported, not done.
 #
 # The Emacs maintainer job runs this after pushing a board fix
-# (agent-rules/jobs/emacs-maintainer.md); settings.json allows exactly
+# (agent-rules/jobs/ccbridge-developer.md); settings.json allows exactly
 # this script, not ssh in general.
 #
 # Exits non-zero when a repo was skipped, a pull failed or a load failed.

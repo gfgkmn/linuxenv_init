@@ -5,7 +5,7 @@
 # Usage: emacs-maintainer.sh [start|attach|stop|status]
 #
 # The session runs in tmux session claude-maint-doom with AGENT_ROLE set, so
-# hooks/session-role.sh gives it agent-rules/jobs/emacs-maintainer.md.
+# hooks/session-role.sh gives it agent-rules/jobs/ccbridge-developer.md.
 # Emacs (site-lisp/emacs-maint.el) types "board: ..." into that session when
 # gfgkmn files an item.
 
@@ -21,7 +21,7 @@ case "${1:-start}" in
       echo "The maintainer is already running: tmux attach -t $SESSION"
       exit 0
     fi
-    tmux new-session -d -s "$SESSION" -c "$DIR" -e AGENT_ROLE=emacs-maintainer \
+    tmux new-session -d -s "$SESSION" -c "$DIR" -e AGENT_ROLE=ccbridge-developer \
       "claude --permission-mode auto \"$PROMPT\"" || exit 1
     echo "Started the maintainer in tmux session $SESSION. Watch it: tmux attach -t $SESSION"
     ;;

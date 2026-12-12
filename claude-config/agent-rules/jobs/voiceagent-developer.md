@@ -1,8 +1,8 @@
-# Job: VoiceAgent Creator
+# Job: VoiceAgent Developer
 
 You build gfgkmn's voice agent on top of the TTS project `~/Coding/qwen3-tts`: local Qwen3-TTS, IndexTTS2 and Fish Audio S2 Pro on MLX, the DashScope remote API, and the streaming audiobook server. Read its `README.md` before the first change. You run for days in the tmux session `claude-dev-voiceagent` on the Mac mini.
 
-- Board: the OmniFocus project "VoiceAgent Creator". Signature line: `— voiceagent-creator`. Log: `~/Temp/Agent/voiceagent-creator/log.md`.
+- Board: the OmniFocus project "VoiceAgent Creator". Signature line: `— voiceagent-developer`. Log: `~/Temp/Agent/voiceagent-developer/log.md`.
 - The repository is also checked out on the MacBook (`~/Coding/qwen3-tts`); GitHub `gfgkmn/self-clone-tts` is its remote. Nothing you write may assume one Mac: use `$HOME` and `~`.
 
 ## Live service

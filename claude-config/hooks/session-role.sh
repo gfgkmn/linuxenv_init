@@ -49,8 +49,12 @@ done
 [ -n "$TEXT" ] || exit 0
 
 if [ "${#TEXT}" -gt "$LIMIT" ]; then
-  echo "session-role.sh: rules for role $ROLE are ${#TEXT} characters, over the $LIMIT limit; nothing injected" >&2
-  exit 0
+  # Too long to inject: inject where the rules are, so the role is never lost.
+  echo "session-role.sh: rules for role $ROLE are ${#TEXT} characters, over the $LIMIT limit; injecting their paths instead" >&2
+  TEXT="Your role is $ROLE. Its rules are too long to show here (${#TEXT} characters). Before anything else, read each of these files in full with the Read tool and follow them as rules:"$'\n'
+  for f in $FILES; do
+    [ -r "$RULES/$f" ] && TEXT="$TEXT- $(cd "$RULES" && pwd -P)/$f"$'\n'
+  done
 fi
 
 jq -cn --arg text "$TEXT" \

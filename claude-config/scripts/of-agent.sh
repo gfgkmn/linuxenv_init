@@ -22,7 +22,7 @@ set -uo pipefail
 # agent | tmux session | working dir | OmniFocus project | session name | note signature
 AGENTS='
 chronovigil-developer|claude-dev-chronovigil|$HOME/Coding/timingapp|Chronovigil Developer|Chronovigil Developer:OmniFocus|— chronovigil-developer
-voiceagent-creator|claude-dev-voiceagent|$HOME/Coding/qwen3-tts|VoiceAgent Creator|VoiceAgent Creator:OmniFocus|— voiceagent-creator
+voiceagent-developer|claude-dev-voiceagent|$HOME/Coding/qwen3-tts|VoiceAgent Creator|VoiceAgent Developer:OmniFocus|— voiceagent-developer
 '
 WATCH="$HOME/.claude/scripts/of-board-watch.sh"
 
