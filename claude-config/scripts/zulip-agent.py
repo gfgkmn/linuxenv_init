@@ -199,6 +199,19 @@ def board(c, channels):
             print(f"#{ch} > {t['name']}: {', '.join(dict.fromkeys(marks)) or 'new'}")
 
 
+def live_topic(c, channel, topic):
+    """The topic as it exists now. If gfgkmn closed it (renamed to "✔ topic"), the closed
+    one; posting under the bare name would open a second, unresolved topic."""
+    if topic.startswith("✔ "):
+        return topic
+    sid = c.call("GET", "get_stream_id", {"stream": channel})["stream_id"]
+    names = {t["name"] for t in c.call("GET", f"users/me/{sid}/topics")["topics"]}
+    if topic not in names and "✔ " + topic in names:
+        print(f"note: #{channel} > {topic} is closed; writing in ✔ {topic}", file=sys.stderr)
+        return "✔ " + topic
+    return topic
+
+
 def resolve(c, channel, topic):
     msgs = history(c, channel, topic, 200)
     if not msgs:
@@ -522,6 +535,8 @@ def main():
             unmention(int(mid))
         return
     c = Client(agent)
+    if cmd in ("ask", "review", "post", "status", "topic") and len(rest) > 1:
+        rest[1] = live_topic(c, rest[0], rest[1])
     if cmd == "read":
         cmd_read(c, int(rest[0]))
     elif cmd == "topic":
