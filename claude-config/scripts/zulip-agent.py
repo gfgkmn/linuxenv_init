@@ -622,6 +622,8 @@ def bridge(agent, session):
     blocked_since, warned = None, False  # tell gfgkmn in Zulip when delivery stays blocked
     first_msg = None  # where to post that warning: the first undelivered message
     log(agent, f"bridge up: bot {me}, channel #{own_channel}, tmux {session}")
+    if own_channel:  # this channel's open topics of gfgkmn's as ccbd tasks (once each)
+        quiet(ccbd_sync)(c, agent, session)
     while True:
         try:
             if queue is None:
