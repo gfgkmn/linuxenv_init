@@ -12,6 +12,7 @@ Agent commands (the agent is $AGENT_ROLE, or --as NAME):
   zulip-agent.py post CHANNEL TOPIC (TEXT | --file F)
   zulip-agent.py dm USER_ID (TEXT | --file F)
   zulip-agent.py status CHANNEL TOPIC STATE   working | review | question: one mark on the topic's first message
+  zulip-agent.py ccbd-sync [TMUX]            once: a ccbd task for each open topic of gfgkmn's in your channel
   zulip-agent.py ask CHANNEL TOPIC QUESTION OPTION1 [OPTION2 ...]     the only way to ask gfgkmn
   zulip-agent.py review CHANNEL TOPIC RESULT LOOK ACTION [--file F]    the only way to hand him a result
   zulip-agent.py board [CHANNEL]           open topics with their state (all channels by default)
@@ -311,6 +312,7 @@ def ask(c, channel, topic, question, options):
     lines.append("回复编号即可。")
     r = c.call("POST", "messages", {"type": "stream", "to": channel, "topic": topic, "content": "\n".join(lines)})
     set_status(c, channel, topic, "question")
+    mirror_need(c, channel, topic, "answer", one_line(question, "question"), f"zulip:{r['id']}", agent_now())
     print(f"asked {r['id']}")
 
 
@@ -372,7 +374,177 @@ def review(c, channel, topic, result, look, action, path=None):
         send_long(c, {"type": "stream", "to": channel, "topic": topic}, sec + rest, head)
         warn_missing_ask(c, channel, topic, body)
     set_status(c, channel, topic, "review")
+    mirror_need(c, channel, topic, "check", one_line(result, "result"),
+                os.path.expanduser(path) if path else f"zulip:{r['id']}", agent_now())
     print(f"review {r['id']}")
+
+
+# ---------- ccbd mirror: each topic of gfgkmn's is a task in ccbd ----------
+# gfgkmn, #cc-bridge-developer 762, 785, 788: Zulip is to be replaced by
+# ccbd; first both are kept in step, so the phone app and Emacs (SPC l y)
+# show today's work.  A topic gfgkmn asked in is a task: an ask is a need
+# to answer, a review a need to check, his own message hands the task back
+# (asks left unanswered count as skipped), resolving the topic closes it.
+# ccbd failing never stops Zulip: every call here is logged and ignored.
+
+CCBD = os.path.expanduser("~/.local/bin/ccbd")
+CCBD_TASKS = os.path.join(STATE_DIR, "ccbd-tasks.json")  # "channel>topic" -> task id
+AGENT_VARS = ("CLAUDECODE", "CODEX_SANDBOX", "CODEX_THREAD_ID", "ANTIGRAVITY_AGENT", "AGY_SESSION")
+BOARD_ITEM = "📋 SPC k k 报告"
+
+
+def quiet(f):
+    """The mirror never stops Zulip: an error is logged, nothing more."""
+    def run(*a, **k):
+        try:
+            return f(*a, **k)
+        except BaseException as e:  # first_message exits on a missing topic
+            log("ccbd", f"{f.__name__}: {e!r}"[:300])
+            return None
+    run.__name__ = f.__name__
+    return run
+
+
+def ccbd(args, person=False, who="zulip"):
+    """`ccbd task ARGS --json`: its answer, or None.  PERSON: on gfgkmn's behalf
+    (his message, his topic), so ccbd does not take it for an agent."""
+    if not os.access(CCBD, os.X_OK):
+        return None
+    env = dict(os.environ)
+    if person:
+        for k in AGENT_VARS:
+            env.pop(k, None)
+        env["CCBD_FROM"] = "zulip:gfgkmn"
+    else:
+        env["CCBD_FROM"] = f"zulip:{who}"
+    try:
+        p = subprocess.run([CCBD, "task", *map(str, args), "--json"], capture_output=True, text=True,
+                           timeout=15, env=env)
+        if p.returncode != 0:
+            log("ccbd", f"task {' '.join(map(str, args))[:120]}: {p.stderr.strip()[:200]}")
+            return None
+        return json.loads(p.stdout)
+    except Exception as e:
+        log("ccbd", f"task {args[:1]}: {e}")
+        return None
+
+
+def topic_key(channel, topic):
+    return f"{channel}>{topic[2:] if topic.startswith('✔ ') else topic}"
+
+
+def task_map():
+    try:
+        return json.load(open(CCBD_TASKS))
+    except Exception:
+        return {}
+
+
+def task_of(channel, topic):
+    return task_map().get(topic_key(channel, topic))
+
+
+def gfgkmns_topic(c, channel, topic):
+    """A topic that is gfgkmn's request: he wrote its first message, or it is
+    a board item he filed with SPC k k."""
+    try:
+        m = first_message(c, channel, topic)
+    except SystemExit:
+        return False
+    return m["sender_id"] == OWNER_ID or m["content"].startswith(BOARD_ITEM)
+
+
+def ensure_task(c, channel, topic, session=None):
+    """The task of a topic of gfgkmn's, opened for him when it has none yet."""
+    n = task_of(channel, topic)
+    if n is None:
+        if not gfgkmns_topic(c, channel, topic):
+            return None
+        t = ccbd(["new", topic[2:] if topic.startswith("✔ ") else topic], person=True)
+        if not t:
+            return None
+        n = t["task"]["id"]
+        m = task_map()
+        m[topic_key(channel, topic)] = n
+        os.makedirs(STATE_DIR, exist_ok=True)
+        json.dump(m, open(CCBD_TASKS, "w"), ensure_ascii=False, indent=0)
+        log("ccbd", f"task {n} for #{channel} > {topic}")
+    if session:
+        ccbd(["link", n, session])
+    return n
+
+
+def caller_session():
+    return os.environ.get("CLAUDE_CODE_SESSION_ID") or os.environ.get("CODEX_THREAD_ID") or ""
+
+
+@quiet
+def mirror_need(c, channel, topic, kind, text, ref, who):
+    n = ensure_task(c, channel, topic, caller_session())
+    if n is not None:
+        ccbd(["need", n, kind, text, "--ref", ref], who=who)
+
+
+@quiet
+def mirror_state(c, channel, topic, state, who):
+    n = ensure_task(c, channel, topic, caller_session())
+    if n is not None and state == "working":
+        ccbd(["state", n, "working"], who=who)
+
+
+@quiet
+def mirror_owner_message(c, channel, topic, text, session):
+    """gfgkmn wrote in a topic: the ball is with the agent again."""
+    n = ensure_task(c, channel, topic, session)
+    if n is None:
+        return
+    t = ccbd(["show", n], person=True)
+    if not t:
+        return
+    task = t["task"]
+    if task["state"] == "closed":
+        ccbd(["reopen", n], person=True)
+    elif any(x["state"] == "open" for x in task["needs"]):
+        ccbd(["return", n, "Zulip: " + safe(text, 120)], person=True)
+
+
+@quiet
+def mirror_close(channel, topic):
+    n = task_of(channel, topic)
+    if n is not None:
+        t = ccbd(["show", n], person=True)
+        if t and t["task"]["state"] != "closed":
+            ccbd(["close", n], person=True)
+
+
+def ccbd_sync(c, agent, session):
+    """Once: a task for each open topic of gfgkmn's in AGENT's channel, in the
+    state its mark says; the asks after his last message are its needs."""
+    ch = CHANNELS.get(agent)
+    sid = c.call("GET", "get_stream_id", {"stream": ch})["stream_id"]
+    for t in c.call("GET", f"users/me/{sid}/topics")["topics"]:
+        name = t["name"]
+        if name.startswith("✔ ") or task_of(ch, name) is not None:
+            continue
+        n = ensure_task(c, ch, name, session)
+        if n is None:
+            continue
+        msgs = history(c, ch, name, 200)
+        last_owner = max([m["id"] for m in msgs if m["sender_id"] == OWNER_ID] or [0])
+        mark = next((r["emoji_name"] for r in first_message(c, ch, name).get("reactions", [])
+                     if r["emoji_name"] in STATES.values()), None)
+        for m in msgs:
+            if m["id"] > last_owner and m["content"].startswith(f"{OWNER} ❓ 决定｜"):
+                q = m["content"].split("｜", 1)[1].split("\n", 1)[0]
+                ccbd(["need", n, "answer", q, "--ref", f"zulip:{m['id']}"], who=agent)
+            if m["id"] > last_owner and m["content"].startswith(f"{OWNER} 👀 验收｜"):
+                r_ = m["content"].split("｜", 1)[1].split("\n", 1)[0]
+                ccbd(["need", n, "check", r_, "--ref", f"zulip:{m['id']}"], who=agent)
+        # Nothing waits on him: the agent is on it, whatever the mark says.
+        t = ccbd(["show", n], who=agent)
+        if t and not any(x["state"] == "open" for x in t["task"]["needs"]):
+            ccbd(["state", n, "working"], who=agent)
+        print(f"#{ch} > {name}: task {n}")
 
 
 # ---------- janitor: a closed topic leaves gfgkmn's Mentions list ----------
@@ -413,6 +585,7 @@ def janitor():
                     key = f"{ch}>{t['name']}@{t['max_id']}"
                     if not t["name"].startswith("✔ ") or key in done:
                         continue
+                    mirror_close(ch, t["name"])
                     for m in history(c, ch, t["name"], 500):
                         if m["sender_email"] in clients and OWNER in m["content"]:
                             unmention(m["id"], clients)
@@ -473,6 +646,8 @@ def bridge(agent, session):
             ch = m.get("display_recipient") if m["type"] == "stream" else None
             if not (m["type"] == "private" or ch == own_channel or "mentioned" in flags):
                 continue
+            if ch == own_channel and m["sender_id"] == OWNER_ID:
+                mirror_owner_message(c, ch, m["subject"], m.get("content", ""), session)
             with open(inbox, "a") as f:
                 f.write(json.dumps({"id": m["id"], "channel": ch, "topic": m.get("subject"),
                                     "sender": m["sender_full_name"], "sender_id": m["sender_id"],
@@ -519,8 +694,17 @@ def warn(c, agent, m, text):
         log(agent, f"warning not posted: {e}")
 
 
+AGENT = ""
+
+
+def agent_now():
+    return AGENT or "agent"
+
+
 def main():
+    global AGENT
     agent = agent_name()
+    AGENT = agent
     args = sys.argv[1:]
     if not args or args[0] in ("help", "-h", "--help"):
         print(PROTOCOL if args else __doc__)
@@ -569,6 +753,9 @@ def main():
         print(f"sent {mid}")
     elif cmd == "status":
         set_status(c, rest[0], rest[1], rest[2])
+        mirror_state(c, rest[0], rest[1], rest[2], agent)
+    elif cmd == "ccbd-sync":
+        ccbd_sync(c, agent, rest[0] if rest else None)
     elif cmd == "board":
         board(c, rest or ALL_CHANNELS)
     elif cmd == "resolve":
