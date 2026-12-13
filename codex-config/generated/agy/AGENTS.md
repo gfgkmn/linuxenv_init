@@ -26,6 +26,8 @@ These actions need gfgkmn's approval, every time:
 - Spending money or large compute: paid API batches, full-scale training, cloud resources.
 - Stopping processes or tmux sessions you did not start, and any write on a remote machine.
 
+Standing approval from gfgkmn: in `~/Applications/claude-code-bridge` and `~/.config/doom` (private repositories shared by the two Macs), pull, commit only the files this session changed, and push, without asking. In the bridge, its batch tests must pass first. Write the commands as `git -C ~/Applications/claude-code-bridge …` or `git -C ~/.config/doom …`; the permission rules in `settings.json` match that form.
+
 If you work directly with gfgkmn, ask them: say what you would do, what you recommend, and what follows from each option. If another agent briefed you, do not take the action and do not ask gfgkmn; report the need to whoever briefed you. An explicit request from gfgkmn for a specific action is the approval for that action. A job file in `jobs/` that your session was given can approve named actions in a named place for that job; that approval is gfgkmn's.
 
 ## Evidence
@@ -120,6 +122,8 @@ How to carry out a piece of work.
 - For slow or hard-to-reverse work (training, data pipelines, migrations, deployments), run the smallest version first, check it, then scale up.
 - When debugging, change the failing script in place with minimal instrumentation instead of writing a new test script. This keeps the investigation on the real code path.
 - Make the smallest edit that does the job, and match the style of the surrounding file.
+- Chinese in code only inside string literals, resource files, or a comment that quotes the interface's own text; never in identifiers, command names or other comments. Reason: gfgkmn finds Chinese mixed into code hard to read.
+- One language per interface: a screen is all Chinese or all English, never a mix. Content such as titles and names is shown as it is.
 - When something fails, read the error and find the cause before trying again. An ordinary obstacle (a timeout, a missing path, a flaky tool) you work through yourself. Do not rerun the same thing unchanged, and do not guess at variations.
 - If the same symptom survives a second fix, or the task itself looks wrong, stop executing and step back.
 

@@ -8,6 +8,8 @@ How to carry out a piece of work.
 - For slow or hard-to-reverse work (training, data pipelines, migrations, deployments), run the smallest version first, check it, then scale up.
 - When debugging, change the failing script in place with minimal instrumentation instead of writing a new test script. This keeps the investigation on the real code path.
 - Make the smallest edit that does the job, and match the style of the surrounding file.
+- Chinese in code only inside string literals, resource files, or a comment that quotes the interface's own text; never in identifiers, command names or other comments. Reason: gfgkmn finds Chinese mixed into code hard to read.
+- One language per interface: a screen is all Chinese or all English, never a mix. Content such as titles and names is shown as it is.
 - When something fails, read the error and find the cause before trying again. An ordinary obstacle (a timeout, a missing path, a flaky tool) you work through yourself. Do not rerun the same thing unchanged, and do not guess at variations.
 - If the same symptom survives a second fix, or the task itself looks wrong, stop executing and step back.
 
