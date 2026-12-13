@@ -313,6 +313,7 @@ def ask(c, channel, topic, question, options):
     r = c.call("POST", "messages", {"type": "stream", "to": channel, "topic": topic, "content": "\n".join(lines)})
     set_status(c, channel, topic, "question")
     mirror_need(c, channel, topic, "answer", one_line(question, "question"), f"zulip:{r['id']}", agent_now())
+    mirror_post(c, channel, topic, r["id"])
     print(f"asked {r['id']}")
 
 
@@ -376,6 +377,7 @@ def review(c, channel, topic, result, look, action, path=None):
     set_status(c, channel, topic, "review")
     mirror_need(c, channel, topic, "check", one_line(result, "result"),
                 os.path.expanduser(path) if path else f"zulip:{r['id']}", agent_now())
+    mirror_post(c, channel, topic, r["id"])
     print(f"review {r['id']}")
 
 
@@ -508,6 +510,43 @@ def mirror_owner_message(c, channel, topic, text, session):
         ccbd(["return", n, "Zulip: " + safe(text, 120)], person=True)
 
 
+def readable(text):
+    """Zulip's mention syntax as a name, for the task's conversation."""
+    return re.sub(r"@_?\*\*([^*]+)\*\*", r"@\1", text)
+
+
+def note_message(n, m):
+    """Message M of a topic in task N's conversation (kept once per message)."""
+    person = m["sender_id"] == OWNER_ID
+    ccbd(["note", n, m["sender_full_name"], "user" if person else "agent", readable(m["content"]),
+          "--ref", f"zulip:{m['id']}", "--ts", m["timestamp"]], person=person)
+
+
+@quiet
+def mirror_post(c, channel, topic, mid):
+    """What an agent just posted (post, ask, review) into the task's conversation."""
+    n = task_of(channel, topic)
+    if n is None or not mid:
+        return
+    m = c.call("GET", f"messages/{mid}", {"apply_markdown": False})["message"]
+    note_message(n, m)
+
+
+@quiet
+def mirror_message(c, m):
+    """A message the bridge saw in a mirrored topic, from anyone but its own bot."""
+    n = task_of(m["display_recipient"], m["subject"])
+    if n is not None:
+        note_message(n, m)
+
+
+def backfill(c, channel, topic, n):
+    """The topic's history into task N's conversation (each message once)."""
+    for m in history(c, channel, topic, 400):
+        if not m["content"].startswith("✅ 已送达") and not m["content"].startswith("⚠️ 未送达"):
+            note_message(n, m)
+
+
 @quiet
 def mirror_close(channel, topic):
     n = task_of(channel, topic)
@@ -524,11 +563,26 @@ def ccbd_sync(c, agent, session):
     sid = c.call("GET", "get_stream_id", {"stream": ch})["stream_id"]
     for t in c.call("GET", f"users/me/{sid}/topics")["topics"]:
         name = t["name"]
-        if name.startswith("✔ ") or task_of(ch, name) is not None:
+        if name.startswith("✔ "):
+            if task_of(ch, name) is not None:  # resolved in Zulip: closed here too
+                mirror_close(ch, name)
+            continue
+        if task_of(ch, name) is not None:
+            n = task_of(ch, name)
+            backfill(c, ch, name, n)
+            # An ask he wrote after without answering counts as skipped (needs.md 4).
+            last_owner = max([m["id"] for m in history(c, ch, name, 100) if m["sender_id"] == OWNER_ID] or [0])
+            t = ccbd(["show", n], who=agent)
+            asked = [int(x["reference"].split(":")[1]) for x in (t or {}).get("task", {}).get("needs", [])
+                     if x["state"] == "open" and (x.get("reference") or "").startswith("zulip:")]
+            if asked and last_owner > min(asked):
+                ccbd(["return", n, "Zulip: 你之后在话题里回过话"], person=True)
+            print(f"#{ch} > {name}: task {n}, history brought in")
             continue
         n = ensure_task(c, ch, name, session)
         if n is None:
             continue
+        backfill(c, ch, name, n)
         msgs = history(c, ch, name, 200)
         last_owner = max([m["id"] for m in msgs if m["sender_id"] == OWNER_ID] or [0])
         mark = next((r["emoji_name"] for r in first_message(c, ch, name).get("reactions", [])
@@ -650,6 +704,8 @@ def bridge(agent, session):
                 continue
             if ch == own_channel and m["sender_id"] == OWNER_ID:
                 mirror_owner_message(c, ch, m["subject"], m.get("content", ""), session)
+            if ch == own_channel:
+                mirror_message(c, m)
             with open(inbox, "a") as f:
                 f.write(json.dumps({"id": m["id"], "channel": ch, "topic": m.get("subject"),
                                     "sender": m["sender_full_name"], "sender_id": m["sender_id"],
@@ -748,6 +804,7 @@ def main():
     elif cmd == "post":
         no_owner_mention(rest[2:])
         mid = send_long(c, {"type": "stream", "to": rest[0], "topic": rest[1]}, text_arg(rest[2:]))
+        mirror_post(c, rest[0], rest[1], mid)
         print(f"posted {mid} to #{rest[0]} > {rest[1]}")
     elif cmd == "dm":
         no_owner_mention(rest[1:])
