@@ -471,6 +471,7 @@ def ensure_task(c, channel, topic, session=None):
         os.makedirs(STATE_DIR, exist_ok=True)
         json.dump(m, open(CCBD_TASKS, "w"), ensure_ascii=False, indent=0)
         log("ccbd", f"task {n} for #{channel} > {topic}")
+        quiet(goal_from_topic)(c, channel, topic, n)
     if session:
         ccbd(["link", n, session])
     return n
@@ -540,6 +541,18 @@ def mirror_message(c, m):
         note_message(n, m)
 
 
+def goal_from_topic(c, channel, topic, n):
+    """A task with no goal takes its topic's first message (design E2)."""
+    t = ccbd(["show", n], person=True)
+    if not t or t["task"].get("goal"):
+        return
+    m = first_message(c, channel, topic)
+    lines = [l.strip() for l in readable(m["content"]).splitlines() if l.strip() and not l.startswith(BOARD_ITEM)]
+    if lines:
+        g = lines[0]
+        ccbd(["goal", n, g if len(g) <= 80 else g[:79] + "…"], person=True)
+
+
 def backfill(c, channel, topic, n):
     """The topic's history into task N's conversation (each message once)."""
     for m in history(c, channel, topic, 400):
@@ -570,6 +583,7 @@ def ccbd_sync(c, agent, session):
         if task_of(ch, name) is not None:
             n = task_of(ch, name)
             backfill(c, ch, name, n)
+            quiet(goal_from_topic)(c, ch, name, n)
             # An ask he wrote after without answering counts as skipped (needs.md 4).
             last_owner = max([m["id"] for m in history(c, ch, name, 100) if m["sender_id"] == OWNER_ID] or [0])
             t = ccbd(["show", n], who=agent)
@@ -583,6 +597,7 @@ def ccbd_sync(c, agent, session):
         if n is None:
             continue
         backfill(c, ch, name, n)
+        quiet(goal_from_topic)(c, ch, name, n)
         msgs = history(c, ch, name, 200)
         last_owner = max([m["id"] for m in msgs if m["sender_id"] == OWNER_ID] or [0])
         mark = next((r["emoji_name"] for r in first_message(c, ch, name).get("reactions", [])
