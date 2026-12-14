@@ -1,5 +1,7 @@
 #!/usr/bin/env python
-"""Zulip as the agent company's chat and task board.
+"""Zulip as the agent company's chat and task board, now the fallback: post,
+ask, review and status on one of gfgkmn's topics go to its ccbd task when
+ccbd answers and its Zulip switch is off (`ccbd zulip on|off`).
 
 Each agent is a bot user with its own channel; one topic is one task or one
 conversation; #company is all-hands. gfgkmn is the organization owner.
@@ -569,6 +571,43 @@ def mirror_close(channel, topic):
             ccbd(["close", n], person=True)
 
 
+# ---------- ccbd first (#cc-bridge-developer 1289-1292) ----------
+# ccbd replaces Zulip as the way agents reach gfgkmn.  post, ask, review and
+# status on one of his topics go to the topic's ccbd task (his phone and
+# Emacs show it); Zulip is the fallback: when ccbd does not answer, when its
+# switch is on (`ccbd zulip on`), or when the call fails.  Topics that are
+# not his tasks (agents among themselves) stay on Zulip.
+
+_VIA = None
+
+
+def via_ccbd():
+    """True when ccbd answers and its Zulip switch is off."""
+    global _VIA
+    if _VIA is None:
+        _VIA = False
+        if os.access(CCBD, os.X_OK):
+            try:
+                p = subprocess.run([CCBD, "hello"], capture_output=True, text=True, timeout=5)
+                h = json.loads(p.stdout) if p.returncode == 0 else {}
+                _VIA = bool(h.get("ok")) and not h.get("zulip")
+            except Exception as e:
+                log("ccbd", f"hello: {e}")
+    return _VIA
+
+
+def to_ccbd(c, channel, topic, args):
+    """`ccbd task ARGS[0] <task> ARGS[1:]` on the topic's task: (task, answer),
+    or None, and the caller then uses Zulip."""
+    if not via_ccbd():
+        return None
+    n = quiet(ensure_task)(c, channel, topic, caller_session())
+    if n is None:
+        return None
+    r = ccbd([args[0], n, *args[1:]], who=AGENT)
+    return (n, r) if r else None
+
+
 def ccbd_sync(c, agent, session):
     """Once: a task for each open topic of gfgkmn's in AGENT's channel, in the
     state its mark says; the asks after his last message are its needs."""
@@ -792,7 +831,7 @@ def main():
             unmention(int(mid))
         return
     c = Client(agent)
-    if cmd in ("ask", "review", "post", "status", "topic") and len(rest) > 1:
+    if cmd in ("ask", "review", "post", "status", "topic") and len(rest) > 1 and not (cmd != "topic" and via_ccbd()):
         rest[1] = live_topic(c, rest[0], rest[1])
     if cmd == "read":
         cmd_read(c, int(rest[0]))
@@ -805,12 +844,23 @@ def main():
         for l in lines[-(int(rest[0]) if rest else 10):]:
             print(l)
     elif cmd == "ask":
-        ask(c, rest[0], rest[1], rest[2], rest[3:])
+        if not rest[3:]:
+            sys.exit("give at least one option, your recommendation first")
+        r = to_ccbd(c, rest[0], rest[1], ["ask", one_line(rest[2], "question"), *[one_line(o, "option") for o in rest[3:]]])
+        if r:
+            print(f"asked in ccbd task {r[0]} (his phone and Emacs show it)")
+        else:
+            ask(c, rest[0], rest[1], rest[2], rest[3:])
     elif cmd == "review":
         f = None
         if "--file" in rest:
             i = rest.index("--file"); f = rest[i + 1]; rest = rest[:i] + rest[i + 2:]
-        review(c, rest[0], rest[1], rest[2], rest[3], rest[4], f)
+        r = to_ccbd(c, rest[0], rest[1], ["review", one_line(rest[2], "result"), one_line(rest[3], "what to look at"),
+                                           one_line(rest[4], "action")] + (["--file", os.path.expanduser(f)] if f else []))
+        if r:
+            print(f"review in ccbd task {r[0]} (his phone and Emacs show it)")
+        else:
+            review(c, rest[0], rest[1], rest[2], rest[3], rest[4], f)
     elif cmd == "unmention":
         for mid in rest:
             unmention(int(mid))
@@ -818,16 +868,28 @@ def main():
         return janitor()
     elif cmd == "post":
         no_owner_mention(rest[2:])
-        mid = send_long(c, {"type": "stream", "to": rest[0], "topic": rest[1]}, text_arg(rest[2:]))
-        mirror_post(c, rest[0], rest[1], mid)
-        print(f"posted {mid} to #{rest[0]} > {rest[1]}")
+        r = to_ccbd(c, rest[0], rest[1], ["post", text_arg(rest[2:])])
+        if r:
+            print(f"posted in ccbd task {r[0]}")
+        else:
+            mid = send_long(c, {"type": "stream", "to": rest[0], "topic": rest[1]}, text_arg(rest[2:]))
+            mirror_post(c, rest[0], rest[1], mid)
+            print(f"posted {mid} to #{rest[0]} > {rest[1]}")
     elif cmd == "dm":
         no_owner_mention(rest[1:])
         mid = send_long(c, {"type": "direct", "to": [int(rest[0])]}, text_arg(rest[1:]))
         print(f"sent {mid}")
     elif cmd == "status":
-        set_status(c, rest[0], rest[1], rest[2])
-        mirror_state(c, rest[0], rest[1], rest[2], agent)
+        if rest[2] not in STATES:
+            sys.exit(f"state must be one of: {', '.join(STATES)}")
+        # In ccbd a question or a review is its need; only `working` is said.
+        r = to_ccbd(c, rest[0], rest[1], ["state", "working"]) if rest[2] == "working" else \
+            (to_ccbd(c, rest[0], rest[1], ["show"]) if via_ccbd() else None)
+        if r:
+            print(f"ccbd task {r[0]}: {rest[2]}")
+        else:
+            set_status(c, rest[0], rest[1], rest[2])
+            mirror_state(c, rest[0], rest[1], rest[2], agent)
     elif cmd == "ccbd-sync":
         ccbd_sync(c, agent, rest[0] if rest else None)
     elif cmd == "board":
