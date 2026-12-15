@@ -39,6 +39,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -507,8 +508,13 @@ def mirror_owner_message(c, channel, topic, text, session):
     if not t:
         return
     task = t["task"]
+    asks = [x for x in task["needs"] if x["state"] == "open" and x["kind"] == "answer"]
     if task["state"] == "closed":
         ccbd(["reopen", n], person=True)
+    elif asks and zulip_on():
+        # Mirrored (#6 need 219): his words answer the newest question, as
+        # they would on the phone; the card says so.
+        ccbd(["answer", n, max(x["id"] for x in asks), readable(text)], person=True)
     elif any(x["state"] == "open" for x in task["needs"]):
         ccbd(["return", n, "Zulip: " + safe(text, 120)], person=True)
 
@@ -581,19 +587,31 @@ def mirror_close(channel, topic):
 _VIA = None
 
 
+def ccbd_hello():
+    """ccbd's hello, or {} when it does not answer."""
+    if not os.access(CCBD, os.X_OK):
+        return {}
+    try:
+        p = subprocess.run([CCBD, "hello"], capture_output=True, text=True, timeout=5)
+        return json.loads(p.stdout) if p.returncode == 0 else {}
+    except Exception as e:
+        log("ccbd", f"hello: {e}")
+        return {}
+
+
 def via_ccbd():
-    """True when ccbd answers and its Zulip switch is off."""
+    """True when ccbd answers.  The state is ccbd's whatever its Zulip
+    switch says (#6 need 219): with the switch on, the mirror below
+    copies it into Zulip."""
     global _VIA
     if _VIA is None:
-        _VIA = False
-        if os.access(CCBD, os.X_OK):
-            try:
-                p = subprocess.run([CCBD, "hello"], capture_output=True, text=True, timeout=5)
-                h = json.loads(p.stdout) if p.returncode == 0 else {}
-                _VIA = bool(h.get("ok")) and not h.get("zulip")
-            except Exception as e:
-                log("ccbd", f"hello: {e}")
+        _VIA = bool(ccbd_hello().get("ok"))
     return _VIA
+
+
+def zulip_on():
+    """ccbd's Zulip switch (`ccbd zulip on`)."""
+    return bool(ccbd_hello().get("zulip"))
 
 
 def to_ccbd(c, channel, topic, args):
@@ -655,6 +673,112 @@ def ccbd_sync(c, agent, session):
         print(f"#{ch} > {name}: task {n}")
 
 
+# ---------- mirror: ccbd into Zulip while the switch is on (#6 need 219) ----------
+# ccbd holds the state; Zulip shows it.  While `ccbd zulip on`, every 20 s
+# each open task's new messages for the person (ccbd's `person' layer, not
+# the agents' terminals) go to its topic, posted by its agent's bot; a
+# question or a review mentions him, so Zulip notifies as before.  A task
+# with no topic (opened on the phone) gets one, "#N title", in its agent's
+# channel.  Turning the switch on posts the open cards and what comes
+# after, not the history.  Messages that came from Zulip are not sent back.
+
+MIRROR = os.path.join(STATE_DIR, "mirror.json")
+
+
+def mirror_text(m):
+    """The Zulip text of ccbd message M, or None when it is not to be sent."""
+    d = m.get("data") or {}
+    ref, text = d.get("ref") or "", (d.get("text") or "").strip()
+    if not text or ref.startswith("zulip:") or m.get("layer", "person") != "person":
+        return None
+    if d.get("role") == "user":
+        return f"📱 {d.get('who') or '你'}：\n{text}"
+    if text.startswith(("❓ 决定｜", "👀 验收｜")):
+        return f"{OWNER} {text}"
+    return text
+
+
+def topic_for(t, who):
+    """(channel, topic, agent) for task T, made when it has none; None
+    when no agent of it has a channel."""
+    n = t["id"]
+    for key, v in task_map().items():
+        if v == n:
+            ch, topic = key.split(">", 1)
+            agent = next((a for a, c in CHANNELS.items() if c == ch), None)
+            return (ch, topic, agent) if agent else None
+    agent = next((w for w in who if w in CHANNELS), None)
+    if agent is None:
+        return None
+    ch, topic = CHANNELS[agent], f"#{n} {t['title']}"[:60]
+    m = task_map()
+    m[topic_key(ch, topic)] = n
+    json.dump(m, open(CCBD_TASKS, "w"), ensure_ascii=False, indent=0)
+    log("mirror", f"task {n}: topic #{ch} > {topic}")
+    return ch, topic, agent
+
+
+def mirror_once(state):
+    lst = ccbd(["list"], person=True) or {}
+    clients = {}
+    full = time.time() - state.get("full", 0) > 300
+    if full:
+        state["full"] = time.time()
+    seen = state.setdefault("updated", {})
+    for t in lst.get("tasks", []):
+        if t["state"] == "closed":
+            continue
+        # Read only a task that changed (and each one every 5 minutes).
+        if not full and str(t["id"]) in state["tasks"] and seen.get(str(t["id"])) == t.get("updated"):
+            continue
+        seen[str(t["id"])] = t.get("updated")
+        d = ccbd(["show", t["id"]], person=True)
+        if not d:
+            continue
+        msgs = d.get("messages", [])
+        key = str(t["id"])
+        top = max([m["seq"] for m in msgs] or [0])
+        if key not in state["tasks"]:
+            # New to the mirror: the open cards now, then what comes after.
+            refs = {x.get("reference") for x in d["task"]["needs"] if x["state"] == "open"}
+            out = [m for m in msgs if (m.get("data") or {}).get("ref") in refs]
+        else:
+            out = [m for m in msgs if m["seq"] > state["tasks"][key]]
+        out = [(m, x) for m in out if (x := mirror_text(m))]
+        if out:
+            who = [x.get("who") for x in d.get("members", [])] + [(m.get("data") or {}).get("who") for m in msgs[::-1]]
+            where = topic_for(d["task"], [w for w in who if w])
+            if where is None:
+                log("mirror", f"task {t['id']}: no agent with a channel; not mirrored")
+            else:
+                ch, topic, agent = where
+                c = clients.get(agent) or clients.setdefault(agent, Client(agent))
+                for m, x in out:
+                    send_long(c, {"type": "stream", "to": ch, "topic": topic}, x)
+                log("mirror", f"task {t['id']}: {len(out)} to #{ch} > {topic}")
+        state["tasks"][key] = top
+
+
+def mirror_loop():
+    state = json.load(open(MIRROR)) if os.path.exists(MIRROR) else {"on": False, "tasks": {}}
+    log("mirror", "mirror up")
+    while True:
+        try:
+            on = zulip_on()
+            if on and not state["on"]:
+                state["tasks"] = {}  # just turned on: open cards, then new messages
+                log("mirror", "switch on: mirroring ccbd into Zulip")
+            elif state["on"] and not on:
+                log("mirror", "switch off: mirror stops")
+            state["on"] = on
+            if on:
+                mirror_once(state)
+            json.dump(state, open(MIRROR, "w"))
+        except Exception as e:
+            log("mirror", f"error: {e!r}"[:300])
+        time.sleep(20)
+
+
 # ---------- janitor: a closed topic leaves gfgkmn's Mentions list ----------
 
 def bot_clients():
@@ -685,6 +809,7 @@ def janitor():
     done_path = os.path.join(STATE_DIR, "janitor-done.json")
     done = set(json.load(open(done_path))) if os.path.exists(done_path) else set()
     log("janitor", "janitor up")
+    threading.Thread(target=mirror_loop, daemon=True).start()
     while True:
         try:
             for ch in ALL_CHANNELS:
