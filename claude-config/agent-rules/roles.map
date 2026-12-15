@@ -19,6 +19,7 @@ ccbridge-developer  solo.md jobs/zulip-board.md jobs/ccbridge-developer.md
 general-maintainer  solo.md jobs/zulip-board.md jobs/general-maintainer.md
 chronovigil-developer  solo.md jobs/zulip-board.md jobs/chronovigil-developer.md
 voiceagent-developer  solo.md jobs/zulip-board.md jobs/voiceagent-developer.md
+phone-shell-developer  solo.md jobs/zulip-board.md jobs/phone-shell-developer.md
 # Old role names (before 2026-12-11), for sessions started with them.
 emacs-maintainer  solo.md jobs/zulip-board.md jobs/ccbridge-developer.md
 voiceagent-creator  solo.md jobs/zulip-board.md jobs/voiceagent-developer.md
