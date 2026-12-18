@@ -29,6 +29,7 @@ stops following links — today it follows them).
 | `agents/<n>.md` | `~/.codex/agents/<n>.toml` | generated: `name` / `description` / `developer_instructions` |
 | `agent-rules/` kernel + `solo.md` + `craft/` + `harness/codex.md` + `models/gpt-family.md` | `~/.codex/AGENTS.md` | generated as one joined file — Codex has no `@file` syntax. Claude Code loads the same files through `CLAUDE.md` and a role hook, with its own harness and model files |
 | `agent-rules/` kernel + `solo.md` + `craft/` + `harness/agy.md` + `models/gemini-family.md` | `generated/agy/AGENTS.md` | generated the same way for Antigravity |
+| `agent-rules/` kernel + a role's files from `roles.map` + `craft/` + `harness/codex.md` + `models/gpt-family.md` | `generated/roles/<role>/AGENTS.md` | generated per role, for Codex workers: ccbd gives each one its own `CODEX_HOME` with this file as its `AGENTS.md`, so a team role never reads `solo.md` |
 | `agent-rules/subagents.map` | appended to each listed subagent's `.toml` | Claude Code supplies these files through a hook; Codex has none wired |
 | `settings.json` hooks | `~/.codex/hooks.json` | same schema, same event names, **but trust-gated** (below) |
 | `settings.json` permissions | `config.toml` sandbox / `[projects.*] trust_level` | not 1:1, not translated |

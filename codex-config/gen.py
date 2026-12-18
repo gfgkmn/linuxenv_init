@@ -205,6 +205,45 @@ def gen_rules(tool):
     return write(os.path.join(OUT, OUTPUT[tool]), text), missing
 
 
+# A Codex worker that ccbd starts for a role (worker, thinker, auditor, ...)
+# must not read solo.md, which tells it that it works with gfgkmn directly.
+# Codex always reads $CODEX_HOME/AGENTS.md, so ccbd gives such a worker its own
+# CODEX_HOME whose AGENTS.md is the role's file written here: the kernel, the
+# role's files from roles.map (as session-role.sh gives them to Claude Code),
+# craft/, the Codex harness file and the GPT family file.
+ROLE_BASE = ["kernel.md", "craft/thinking.md", "craft/doing.md",
+             "harness/codex.md", "models/gpt-family.md"]
+ROLE_OUT = "roles"
+
+
+def role_map():
+    """role -> its rule files, from agent-rules/roles.map, in its order."""
+    roles = {}
+    with open(os.path.join(RULES, "roles.map"), encoding="utf-8") as fh:
+        for line in fh:
+            line = line.split("#", 1)[0].split()
+            if len(line) >= 2:
+                roles[line[0]] = line[1:]
+    return roles
+
+
+def gen_role_rules():
+    """One AGENTS.md per role in roles.map, for Codex workers: (role, state, missing)."""
+    out = []
+    for role, files in sorted(role_map().items()):
+        parts = ROLE_BASE[:1] + files + ROLE_BASE[1:]
+        missing = [p for p in parts if not os.path.exists(os.path.join(RULES, p))]
+        if missing:
+            out.append((role, "skipped", missing))
+            continue
+        text = (
+            BANNER.format(src="claude-config/agent-rules/: " + ", ".join(parts))
+            + "\n\n" + "\n\n".join(rule_text(p) for p in parts) + "\n"
+        )
+        out.append((role, write(os.path.join(OUT, ROLE_OUT, role, "AGENTS.md"), text), missing))
+    return out
+
+
 def gen_hooks():
     with open(os.path.join(HERE, "hooks.json"), encoding="utf-8") as fh:
         text = fh.read()
@@ -230,6 +269,12 @@ def main():
     for tool in COMPOSE:
         state, missing = gen_rules(tool)
         print(f"{OUTPUT[tool]} ({tool}): {state}")
+        if missing:
+            print("  ERROR missing rule files:", ", ".join(missing))
+            failed = 1
+    print(f"{ROLE_OUT}/<role>/AGENTS.md (Codex workers):")
+    for role, state, missing in gen_role_rules():
+        print(f"  {state:9} {role}")
         if missing:
             print("  ERROR missing rule files:", ", ".join(missing))
             failed = 1
